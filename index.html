@@ -91,11 +91,21 @@ function bal(c){let b=n(c.open);lines(c.id).forEach(l=>b+=l.k*l.p-l.g-n(l.x));if
 function priceFor(d,z){const p=S.prices[d];if(!p)return'';const v=p.z&&p.z[z];return(z&&v!==undefined&&v!=='')?v:p.d}
 
 function render(){
+ try{
  $('#dt').textContent=new Date().toLocaleDateString('ar-MA-u-nu-latn',{weekday:'long',day:'numeric',month:'long'});
  $('#nav').innerHTML=TABS.map(t=>`<button class="${(view==='sheet'&&shopmode()?t[0]==='stock':view===t[0])?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('');
  $('#app').innerHTML=({home:vHome,sheet:vSheet,clients:vClients,suppliers:vSuppliers,prices:vPrices,stock:vStock})[view]();
  if(view==='sheet'&&!document.querySelector('.line')){hz=new Set();const E=editId&&S.sheets.find(s=>s.id===editId);if(E)loadEdit(E);const A=(E||shopmode())?[]:S.clients.filter(isAct).filter(c=>!((pmode()||cmode())&&c.partner)).sort((x,y)=>(!!x.partner)-(!!y.partner));if(!E)repriceAll();if(A.length)A.forEach(c=>{addLine(c.id);rePrice(document.querySelector('#lines .line:last-child'))});else if(!E)addLine();calc()}
  window.scrollTo(0,0);
+ }catch(err){renderErr(err)}
+}
+function renderErr(err){
+ let raw='';try{raw=JSON.stringify(S)}catch(e){raw=''}
+ $('#app').innerHTML=`<div class="card"><h2 style="margin-top:0" class="debt">حدث خطأ أثناء عرض هذه الصفحة</h2>
+ <p>${esc(String(err&&err.message||err))}</p>
+ <p class="mute">لم تُفقد بياناتك، لكنها قد تحتوي سطراً غير متوقع تسبب في هذا الخطأ. يمكنك المحاولة من صفحة أخرى، أو نسخ البيانات الخام أدناه وإرسالها للمطوّر لإصلاحها.</p>
+ <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"><button onclick="view='home';render()">الذهاب للرئيسية</button><button class="g" onclick="view='clients';render()">الزبناء</button><button class="g" onclick="view='stock';render()">المخزون</button></div>
+ <textarea readonly style="width:100%;min-height:90px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px" onclick="this.select()">${esc(raw)}</textarea></div>`;
 }
 function go(v){editId=null;smode='truck';view=v;cur=null;curS=null;sedit=null;render()}
 let editId=null,smode='truck';
@@ -105,13 +115,13 @@ function clrP(){document.querySelectorAll('.line').forEach(r=>delete r.dataset.p
 function loadEdit(s){const set=(i,v)=>{const e=$(i);if(e)e.value=v};set('#sd',s.date);set('#st',s.truck||'');set('#pk',s.pk||'');set('#pc',s.pc||'');set('#fs',s.fs||'');set('#rt',s.rt||'');set('#pid',s.pid||'');set('#adk',Math.abs(n(s.adj))||'');set('#ads',n(s.adj)<0?'-1':'1');set('#adn',s.adjn||'');set('#sup',s.sup||'');set('#ps',s.ps||'');set('#sp',s.sp!==undefined?s.sp:(s.lines.length?s.lines[0].p:''));s.lines.forEach(l=>{addLine(l.c);const r=document.querySelector('#lines .line:last-child');if(r.querySelector('.k')){r.querySelector('.k').value=l.k||'';r.dataset.p=l.p}r.querySelector('.g').value=l.g||'';if(r.querySelector('.d'))r.querySelector('.d').value=l.x||''})}
 
 function vHome(){
- const d=today();let sk=0,sa=0,sp=0,cost=0;
- S.sheets.filter(s=>s.date===d).forEach(s=>{cost+=s.type==='partner'?sk(s)*n(s.dp)/RATE:n(s.pk)*n(s.pc);s.lines.forEach(l=>{sk+=l.k;sa+=l.k*l.p;if(s.type!=='partner')sp+=l.g})});
+ const d=today();let skq=0,sa=0,sp=0,cost=0;
+ S.sheets.filter(s=>s.date===d).forEach(s=>{cost+=s.type==='partner'?sk(s)*n(s.dp)/RATE:n(s.pk)*n(s.pc);s.lines.forEach(l=>{skq+=l.k;sa+=l.k*l.p;if(s.type!=='partner')sp+=l.g})});
  const debts=S.clients.map(c=>({c,b:bal(c)})).filter(x=>x.b>0.005).sort((a,b)=>b.b-a.b);
  const tot=debts.reduce((a,x)=>a+x.b,0),sTot=S.suppliers.reduce((a,x)=>a+Math.max(0,sBal(x)),0);
  const rec=[...S.sheets].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,30);
  return `<div class="grid">
- <div class="card stat"><span>مبيعات اليوم</span><b>${RY(sa)}</b><span>${f(sk)} كلغ — ≈ ${MAD(sa/RATE)}</span></div>
+ <div class="card stat"><span>مبيعات اليوم</span><b>${RY(sa)}</b><span>${f(skq)} كلغ — ≈ ${MAD(sa/RATE)}</span></div>
  <div class="card stat"><span>المحصَّل اليوم</span><b class="ok">${RY(sp)}</b><span>≈ ${MAD(sp/RATE)}</span></div>
  <div class="card stat"><span>هامش اليوم (مبيعات − شراء)</span><b>${MAD(sa/RATE-cost)}</b></div>
  <div class="card stat"><span>مجموع الديون عند الزبناء</span><b class="debt">${RY(tot)}</b><span>≈ ${MAD(tot/RATE)}</span></div><div class="card stat"><span>مستحق للموردين</span><b>${MAD(sTot)}</b></div></div>
@@ -219,7 +229,7 @@ function saveSheet(){if(shopmode())return saveSheetH();if(cmode())return saveShe
  const ls=[...document.querySelectorAll('.line')].map(r=>({c:r.querySelector('.c').value,k:n(r.querySelector('.k').value),p:rowP(r),g:n(r.querySelector('.g').value)})).filter(l=>l.c&&l.k>0);
  if(!ls.length){alert('أدخل زبوناً واحداً على الأقل مع الكمية بالكيلوغرام.');return}
  if(ls.some(l=>!l.p)){alert('بعض الأسطر بدون سعر. أدخل السعر العام في أعلى الورقة.');return}
- const rt=n($('#rt').value),av=n($('#pk').value)+n($('#fs').value),sk=ls.reduce((a,l)=>a+l.k,0),lo=Math.round((av-sk-rt)*100)/100;
+ const rt=n($('#rt').value),av=n($('#pk').value)+n($('#fs').value),skq2=ls.reduce((a,l)=>a+l.k,0),lo=Math.round((av-skq2-rt)*100)/100;
  if(lo<-0.005){alert('المباع والمرجَّع أكثر من الكمية المتوفرة. راجع الأرقام.');return}
  const o={id:editId||uid(),date:$('#sd').value||today(),truck:$('#st').value||'شاحنة',pk:n($('#pk').value),pc:n($('#pc').value),fs:n($('#fs').value),rt,lo,sp:n($('#sp').value),sup:$('#sup').value,ps:n($('#ps').value),lines:ls},i=S.sheets.findIndex(s=>s.id===o.id);if(i>=0)S.sheets[i]=o;else S.sheets.push(o);
  save();go('home');
